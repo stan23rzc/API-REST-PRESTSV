@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: prestsv
+      POSTGRES_USER: prestsv
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prestsv -d prestsv"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # La base NO se publica al exterior: solo la API (red interna de Docker) puede entrar.
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://prestsv:${DB_PASSWORD}@db:5432/prestsv
+      FIREBASE_KEY_PATH: /run/secrets/firebase.json
+    volumes:
+      - ./secrets/firebase-service-account.json:/run/secrets/firebase.json:ro
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  pgdata:
+  caddy_data:
+    external: true   # reutiliza el volumen del Caddy de prueba (mismo certificado)

@@ -1,0 +1,4 @@
+prestsv-api.duckdns.org {
+    encode gzip
+    reverse_proxy api:3000
+}
